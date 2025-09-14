@@ -197,11 +197,6 @@
           if hasDeb
           then "${self.packages.${system}.zlibrary}/bin/zlibrary-x11"
           else "${missingScript}/bin/zlibrary";
-
-        binWayland =
-          if hasDeb
-          then "${self.packages.${system}.zlibrary}/bin/zlibrary-wayland"
-          else "${missingScript}/bin/zlibrary";
       in {
         default = {
           type = "app";
@@ -210,10 +205,6 @@
         x11 = {
           type = "app";
           program = binX11;
-        };
-        wayland = {
-          type = "app";
-          program = binWayland;
         };
       }
     );
