@@ -64,7 +64,11 @@
           xorg.libxshmfence
           libdrm
           mesa
-          wayland
+          fontconfig
+          zlib
+
+          # NEW: GL loader + drivers for dlopen("libGL.so.1")
+          libglvnd
 
           # Recommends / extras
           libappindicator-gtk3
@@ -98,12 +102,12 @@
               installPhase = ''
                 runHook preInstall
 
-                mkdir -p $TMP/extracted control
-                dpkg-deb -x $src $TMP/extracted
+                mkdir -p $TMPDIR/extracted control
+                dpkg-deb -x $src $TMPDIR/extracted
                 dpkg-deb -e $src control
 
                 mkdir -p $out
-                cp -r $TMP/extracted/* $out/
+                cp -r $TMPDIR/extracted/* $out/
 
                 main="$out/opt/Z-Library/z-library"
                 if [ ! -x "$main" ]; then
@@ -116,22 +120,20 @@
                   chmod -x "$out/opt/Z-Library/chrome-sandbox" || true
                 fi
 
+                # Common runtime env so Electron can dlopen GL and do HTTPS
+                CA_BUNDLE="${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
+                GL_LIBS="${pkgs.libglvnd}/lib:${pkgs.mesa.drivers}/lib"
+                GL_DRIVERS="${pkgs.mesa.drivers}/lib/dri"
+
                 mkdir -p $out/bin
                 makeWrapper "$main" "$out/bin/zlibrary" \
                   --set-default ELECTRON_DISABLE_SECURITY_WARNINGS 1 \
                   --add-flags "--no-sandbox" \
                   --add-flags "--ozone-platform-hint=auto" \
-                  --prefix PATH : ${pkgs.xdg-utils}/bin
-
-                makeWrapper "$main" "$out/bin/zlibrary-x11" \
-                  --add-flags "--no-sandbox" \
-                  --add-flags "--ozone-platform-hint=x11" \
-                  --prefix PATH : ${pkgs.xdg-utils}/bin
-
-                makeWrapper "$main" "$out/bin/zlibrary-wayland" \
-                  --add-flags "--no-sandbox" \
-                  --add-flags "--ozone-platform-hint=wayland" \
-                  --prefix PATH : ${pkgs.xdg-utils}/bin
+                  --prefix PATH : ${pkgs.xdg-utils}/bin \
+                  --prefix LD_LIBRARY_PATH : "$GL_LIBS" \
+                  --set LIBGL_DRIVERS_PATH "$GL_DRIVERS" \
+                  --set SSL_CERT_FILE "$CA_BUNDLE"
 
                 # Fix desktop entries to point to wrapper
                 if [ -d "$out/usr/share/applications" ]; then
@@ -192,19 +194,10 @@
           if hasDeb
           then "${self.packages.${system}.zlibrary}/bin/zlibrary"
           else "${missingScript}/bin/zlibrary";
-
-        binX11 =
-          if hasDeb
-          then "${self.packages.${system}.zlibrary}/bin/zlibrary-x11"
-          else "${missingScript}/bin/zlibrary";
       in {
         default = {
           type = "app";
           program = binDefault;
-        };
-        x11 = {
-          type = "app";
-          program = binX11;
         };
       }
     );
